@@ -563,3 +563,99 @@ AIC(mod_null)
 ```
 
 
+# Preferred versus control overattested types: rank-based, low exponent
+
+As above, but rank-based and with gravity exponent set to $0.1$:
+
+```{r}
+data_sanity = subset(data, 
+                        degree == CAP & 
+                          gravity_exponent == 0.1 & 
+                          gravity_type == "rank" & 
+                          pedigree %in% c("preferred", "control over"))
+```
+
+## WALS
+
+```{r}
+p <- dumbbell_plot(subset(data_sanity, dataset == "WALS"))
+p <- p + ggtitle("WALS, rank-based, low exponent")
+print(p)
+```
+
+Regression:
+
+```{r}
+mod <- lmer(joincount ~ (1 | Language_ID) + 
+            (1 | Family) + 
+            (1 | ptype) + 
+            frequency + 
+            pedigree, subset(data_sanity, dataset == "WALS"))
+
+summary(mod)
+```
+
+Null model:
+
+```{r}
+mod_null <- lmer(joincount ~ (1 | Language_ID) + 
+                 (1 | Family) + 
+                 (1 | ptype) + 
+                 frequency, subset(data_sanity, dataset == "WALS"))
+
+summary(mod_null)
+```
+
+Comparison of AIC:
+
+```{r}
+AIC(mod)
+```
+
+```{r}
+AIC(mod_null)
+```
+
+
+## Grambank
+
+```{r}
+p <- dumbbell_plot(subset(data_sanity, dataset == "Grambank"))
+p <- p + ggtitle("Grambank, rank-based, low exponent")
+print(p)
+```
+
+Regression:
+
+```{r}
+mod <- lmer(joincount ~ (1 | Language_ID) + 
+            (1 | Family) + 
+            (1 | ptype) + 
+            frequency + 
+            pedigree, subset(data_sanity, dataset == "Grambank"))
+
+summary(mod)
+```
+
+Null model:
+
+```{r}
+mod_null <- lmer(joincount ~ (1 | Language_ID) + 
+                 (1 | Family) + 
+                 (1 | ptype) + 
+                 frequency, subset(data_sanity, dataset == "Grambank"))
+
+summary(mod_null)
+```
+
+Comparison of AIC:
+
+```{r}
+AIC(mod)
+```
+
+```{r}
+AIC(mod_null)
+```
+
+
