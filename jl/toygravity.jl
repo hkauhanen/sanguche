@@ -34,8 +34,18 @@ end
 transform!(distances, :distance => (d -> sampler.(d)) => :spin)
 
 
-function experiment(distances, n, grex, degree)
-    sample = distances[StatsBase.sample(1:nrow(distances), n; replace = false), :]
+
+function masker(spin; prob = 0.5)
+    return rand() < prob ? 1 : spin
+end
+
+
+function experiment(distances, n, grex, degree, maskprob)
+    dists = deepcopy(distances)
+
+    transform!(dists, :spin => (s -> masker.(s; prob = maskprob)) => :spin)
+
+    sample = dists[StatsBase.sample(1:nrow(dists), n; replace = false), :]
 
     sort!(sample, :distance)
 
@@ -47,19 +57,21 @@ function experiment(distances, n, grex, degree)
 end
 
 
-actual = experiment(distances, nrow(distances), 0.0, 50)
+actual = experiment(distances, nrow(distances), 0.0, 50, 0.0)
+
 
 
 frame = allcombinations(DataFrame, 
                         degree = 50,
                         n = [300, 1000, 3000],
                         gravity_exponent = 0.0:0.005:0.4,
+                        maskprob = 0.1,
                         joins = -1.0)
 
 reps = 1000
 
 for r in eachrow(frame)
-    surrogates = [experiment(distances, r.n, r.gravity_exponent, r.degree) for i in 1:reps] |> mean
+    surrogates = [experiment(distances, r.n, r.gravity_exponent, r.degree, r.maskprob) for i in 1:reps] |> mean
     r.joins = abs(actual - surrogates)
 end
 
