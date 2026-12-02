@@ -97,17 +97,17 @@ Each row corresponds to a type in one language. The meanings of the columns:
 - type: for instance, if pair is "VS & VO", then the type "12" would refer to VS paired with OV
 - ptype: concatenation of pair and type
 - attestation: whether the type is overattested, underattested or neither, as established by the statistical test described in our manuscript
-- pedigree: either "dispreferred" (type is an underattested type in an interacting pair), "control under" (type is an underattested type in a control pair) or "other" (type is something else)
+- pedigree: either "dispreferred" (type is an underattested type in an interacting pair), "control under" (type is an underattested type in a control pair) or "preferred" or "control over" or "other"
 - Language_ID: language
 - Family: language's family
-- degree: cap on the size of neighbourhood. We only look at languages up to the 'degree'th nearest neighbour. Here, this is either 10, 50, 100 or 500.
+- cap: cap on the size of neighbourhood. We only look at languages up to the 'degree'th nearest neighbour. Here, this is either 10, 50, 100 or 500.
 - gravity_exponent: see explanation above
 - gravity_type: either "km" or "rank"
 - min_distance: the minimum distance across all joins for this particular type and this particular language
 - mean_distance: the mean distance across all joins for this particular type and this particular language
 - max_distance: the max distance across all joins for this particular type and this particular language
 - frequency: frequency of the type
-- joincount: join count/score for the type and language
+- joinscore: join count/score for the type and language
 - dataset: "WALS" or "Grambank"
 
 
@@ -118,19 +118,19 @@ neighbourhoods, the other, rank neighbourhoods.
 
 ```{r}
 data_km = subset(data, 
-                 degree == CAP & 
+                 cap == CAP & 
                    gravity_exponent == GREX & 
                    gravity_type == "km" & 
                    pedigree %in% c("dispreferred", "control under"))
 
 data_rank = subset(data, 
-                   degree == CAP & 
+                   cap == CAP & 
                      gravity_exponent == GREX & 
                      gravity_type == "rank" & 
                      pedigree %in% c("dispreferred", "control under"))
 ```
 
-A basic regression will have `joincount` as the dependent variable,
+A basic regression will have `joinscore` as the dependent variable,
 `Language_ID`, `Family` and `ptype` as random effects,^[I haven't added Macroarea yet, as that information would have to be fetched from another file and merged, and I couldn't be bothered to do this yet. But we can add it later, if desired.] `frequency` as a main
 effect, and possibly `pedigree` as a main effect (depending on whether
 we're looking at the null model---no pedigree---or the alternative
@@ -139,7 +139,7 @@ model---pedigree included).
 First, km-based neighbourhoods in WALS:
 
 ```{r}
-mod <- lmer(joincount ~ (1 | Language_ID) + 
+mod <- lmer(joinscore ~ (1 | Language_ID) + 
             (1 | Family) + 
             (1 | ptype) + 
             frequency + 
@@ -151,7 +151,7 @@ summary(mod)
 Null model:
 
 ```{r}
-mod_null <- lmer(joincount ~ (1 | Language_ID) + 
+mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
                  (1 | Family) + 
                  (1 | ptype) + 
                  frequency, subset(data_km, dataset == "WALS"))
@@ -179,7 +179,7 @@ Nice!
 With rank-based neighbourhoods:
 
 ```{r}
-mod <- lmer(joincount ~ (1 | Language_ID) + 
+mod <- lmer(joinscore ~ (1 | Language_ID) + 
             (1 | Family) + 
             (1 | ptype) + 
             frequency + 
@@ -191,7 +191,7 @@ summary(mod)
 Null model:
 
 ```{r}
-mod_null <- lmer(joincount ~ (1 | Language_ID) + 
+mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
                  (1 | Family) + 
                  (1 | ptype) + 
                  frequency, subset(data_rank, dataset == "WALS"))
@@ -222,7 +222,7 @@ the problem, I've replaced all zero distances with 10 km for now.
 ## km-based
 
 ```{r}
-mod <- lmer(joincount ~ 
+mod <- lmer(joinscore ~ 
             (1 | ptype) +
             (1 | Language_ID) + 
             (1 | Family) + 
@@ -235,7 +235,7 @@ summary(mod)
 Null model:
 
 ```{r}
-mod_null <- lmer(joincount ~ 
+mod_null <- lmer(joinscore ~ 
                  (1 | ptype) +
                  (1 | Language_ID) + 
                  (1 | Family) + 
@@ -257,7 +257,7 @@ AIC(mod_null)
 ## rank-based
 
 ```{r}
-mod <- lmer(joincount ~ 
+mod <- lmer(joinscore ~ 
             (1 | ptype) +
             (1 | Language_ID) + 
             (1 | Family) + 
@@ -270,7 +270,7 @@ summary(mod)
 Null model:
 
 ```{r}
-mod_null <- lmer(joincount ~ 
+mod_null <- lmer(joinscore ~ 
                  (1 | ptype) +
                  (1 | Language_ID) + 
                  (1 | Family) + 
@@ -347,7 +347,7 @@ Try a value of $0.1$ for the gravity exponent:
 
 ```{r}
 data_km_low = subset(data, 
-                     degree == CAP & 
+                     cap == CAP & 
                        gravity_exponent == 0.1 & 
                        gravity_type == "km" & 
                        pedigree %in% c("dispreferred", "control under"))
@@ -377,7 +377,7 @@ between preferred and contol overattested types. But in fact we do:
 
 ```{r}
 data_sanity_rank = subset(data, 
-                          degree == CAP & 
+                          cap == CAP & 
                             gravity_exponent == GREX & 
                             gravity_type == "rank" & 
                             pedigree %in% c("preferred", "control over"))
@@ -394,7 +394,7 @@ print(p)
 Regression:
 
 ```{r}
-mod <- lmer(joincount ~ (1 | Language_ID) + 
+mod <- lmer(joinscore ~ (1 | Language_ID) + 
             (1 | Family) + 
             (1 | ptype) + 
             frequency + 
@@ -406,7 +406,7 @@ summary(mod)
 Null model:
 
 ```{r}
-mod_null <- lmer(joincount ~ (1 | Language_ID) + 
+mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
                  (1 | Family) + 
                  (1 | ptype) + 
                  frequency, subset(data_sanity_rank, dataset == "WALS"))
@@ -436,7 +436,7 @@ print(p)
 Regression:
 
 ```{r}
-mod <- lmer(joincount ~ (1 | Language_ID) + 
+mod <- lmer(joinscore ~ (1 | Language_ID) + 
             (1 | Family) + 
             (1 | ptype) + 
             frequency + 
@@ -448,7 +448,7 @@ summary(mod)
 Null model:
 
 ```{r}
-mod_null <- lmer(joincount ~ (1 | Language_ID) + 
+mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
                  (1 | Family) + 
                  (1 | ptype) + 
                  frequency, subset(data_sanity_rank, dataset == "Grambank"))
@@ -473,7 +473,7 @@ As above, but km-based and with gravity exponent set to $0.1$:
 
 ```{r}
 data_sanity_km = subset(data, 
-                        degree == CAP & 
+                        cap == CAP & 
                           gravity_exponent == GREX & 
                           gravity_type == "km" & 
                           pedigree %in% c("preferred", "control over"))
@@ -490,7 +490,7 @@ print(p)
 Regression:
 
 ```{r}
-mod <- lmer(joincount ~ (1 | Language_ID) + 
+mod <- lmer(joinscore ~ (1 | Language_ID) + 
             (1 | Family) + 
             (1 | ptype) + 
             frequency + 
@@ -502,7 +502,7 @@ summary(mod)
 Null model:
 
 ```{r}
-mod_null <- lmer(joincount ~ (1 | Language_ID) + 
+mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
                  (1 | Family) + 
                  (1 | ptype) + 
                  frequency, subset(data_sanity_km, dataset == "WALS"))
@@ -532,7 +532,7 @@ print(p)
 Regression:
 
 ```{r}
-mod <- lmer(joincount ~ (1 | Language_ID) + 
+mod <- lmer(joinscore ~ (1 | Language_ID) + 
             (1 | Family) + 
             (1 | ptype) + 
             frequency + 
@@ -544,7 +544,7 @@ summary(mod)
 Null model:
 
 ```{r}
-mod_null <- lmer(joincount ~ (1 | Language_ID) + 
+mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
                  (1 | Family) + 
                  (1 | ptype) + 
                  frequency, subset(data_sanity_km, dataset == "Grambank"))

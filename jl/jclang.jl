@@ -29,26 +29,26 @@ end
 # https://discourse.julialang.org/t/how-to-pass-args-to-multiple-processes/80075/3
 @everywhere myargfunc(x) = x
 @everywhere dataset = myargfunc($ARGS)[1]
-#@everywhere limtype = myargfunc($ARGS)[2]
 
 
 @everywhere grid = deserialize("../tmp/$dataset/dicts/grid.jls")
 @everywhere Ddata = deserialize("../tmp/$dataset/dicts/Ddata.jls")
-@everywhere Ddists = deserialize("../tmp/$dataset/dicts/Ddists.jls")
+#@everywhere Ddists = deserialize("../tmp/$dataset/dicts/Ddists.jls")
+@everywhere Djoins = deserialize("../tmp/$dataset/dicts/Djoins.jls")
 
 
 # join counter function
-@everywhere include("joincounts.jl")
+@everywhere include("joinscores.jl")
 
 
 @everywhere resultgrid = allcombinations(pair = unique(grid.pair),
-                                         degree = [50, 500],
+                                         cap = [50, 500],
                                          gravity_exponent = [0.0, 0.1, 0.25, 0.5, 1.0],
                                          gravity_type = ["km", "rank"],
                                          DataFrame)
 
 results = @showprogress dt=1 desc="Computing..." @distributed (vcat) for r in eachrow(resultgrid)
-    joincounts(r.pair, Ddata[r.pair]; degree = r.degree, gravity_exponent = r.gravity_exponent, gravity_type = r.gravity_type)
+    joinscores(r.pair, Ddata[r.pair], Djoins[r.pair]; cap = r.cap, gravity_exponent = r.gravity_exponent, gravity_type = r.gravity_type)
 end
 
 

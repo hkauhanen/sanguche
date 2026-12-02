@@ -13,14 +13,14 @@ dumbbell_plot <- function(data, nbins = 20, quantile = FALSE) {
     data$freqbin <- cut(data$frequency, nbins)
   }
 
-  df = data %>% group_by(freqbin, pedigree) %>% summarize(mjc = mean(joincount))
+  df = data %>% group_by(freqbin, pedigree) %>% summarize(mjc = mean(joinscore))
 
   # compute the handles of the dumbbells
   df_group1 = data %>% group_by(pedigree) %>% group_split %>% .[[1]]
   df_group2 = data %>% group_by(pedigree) %>% group_split %>% .[[2]]
 
-  df_group1 <- df_group1 %>% group_by(freqbin) %>% summarize(mjc1 = mean(joincount))
-  df_group2 <- df_group2 %>% group_by(freqbin) %>% summarize(mjc2 = mean(joincount))
+  df_group1 <- df_group1 %>% group_by(freqbin) %>% summarize(mjc1 = mean(joinscore))
+  df_group2 <- df_group2 %>% group_by(freqbin) %>% summarize(mjc2 = mean(joinscore))
 
   df_groups <- merge(df_group1, df_group2, by = "freqbin", all = TRUE)
 

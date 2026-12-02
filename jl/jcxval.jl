@@ -37,43 +37,44 @@ end
 
 @everywhere grid = deserialize("../tmp/$dataset/dicts/grid.jls")
 @everywhere Ddata = deserialize("../tmp/$dataset/dicts/Ddata.jls")
-@everywhere Ddists = deserialize("../tmp/$dataset/dicts/Ddists.jls")
+#@everywhere Ddists = deserialize("../tmp/$dataset/dicts/Ddists.jls")
+@everywhere Djoins = deserialize("../tmp/$dataset/dicts/Djoins.jls")
 
 
 # join counter function
-@everywhere include("joincounts.jl")
+@everywhere include("joinscores.jl")
 
 
 @everywhere resultgrid = allcombinations(#pair = unique(grid.pair),
-                                         degree = [50, 500],
-                                         all_neighbours = ["yes", "no"],
-                                         gravity_exponent = 0.0:0.01:1.0,
-                                         gravity_type = ["km", "rank"],
+                                         cap = [500],#, 500],
+                                         all_neighbours = ["yes"],#, "no"],
+                                         gravity_exponent = 0.0:0.05:1.0,
+                                         gravity_type = ["km"],#, "rank"],
                                          DataFrame)
 
-@everywhere function training(pair, df, dists; degree, gravity_exponent, gravity_type)
-    jcounts = joincounts(pair, df, dists; degree = degree, gravity_exponent = gravity_exponent, gravity_type = gravity_type)
+@everywhere function training(pair, df, joins; cap, gravity_exponent, gravity_type)
+    jcounts = joinscores(pair, df, joins; cap = cap, gravity_exponent = gravity_exponent, gravity_type = gravity_type)
 
     pair_condensed = split(pair, " & ") |> prod
 
-    jc11 = subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "11")).joincount |> skipnan |> Statistics.mean
-    jc12 = subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "12")).joincount |> skipnan |> Statistics.mean
-    jc21 = subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "21")).joincount |> skipnan |> Statistics.mean
-    jc22 = subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "22")).joincount |> skipnan |> Statistics.mean
+    jc11 = subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "11")).joinscore |> skipnan |> Statistics.mean
+    jc12 = subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "12")).joinscore |> skipnan |> Statistics.mean
+    jc21 = subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "21")).joinscore |> skipnan |> Statistics.mean
+    jc22 = subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "22")).joinscore |> skipnan |> Statistics.mean
 
-    if subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "11")).joincount |> skipnan |> collect |> length == 0
+    if subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "11")).joinscore |> skipnan |> collect |> length == 0
         jc11 = 0.0
     end
 
-    if subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "12")).joincount |> skipnan |> collect |> length == 0
+    if subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "12")).joinscore |> skipnan |> collect |> length == 0
         jc12 = 0.0
     end
 
-    if subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "21")).joincount |> skipnan |> collect |> length == 0
+    if subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "21")).joinscore |> skipnan |> collect |> length == 0
         jc21 = 0.0
     end
 
-    if subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "22")).joincount |> skipnan |> collect |> length == 0
+    if subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "22")).joinscore |> skipnan |> collect |> length == 0
         jc22 = 0.0
     end
 
@@ -90,8 +91,8 @@ end
 @everywhere cosine_similarity(x, y) = LinearAlgebra.dot(x, y) / (LinearAlgebra.norm(x) * LinearAlgebra.norm(y))
 
 
-@everywhere function evaluation(model, pair, df, dists; degree, gravity_exponent, gravity_type)
-    mean_jcs = training(pair, df, dists; degree = degree, gravity_exponent = gravity_exponent, gravity_type = gravity_type)
+@everywhere function evaluation(model, pair, df, joins; cap, gravity_exponent, gravity_type)
+    mean_jcs = training(pair, df, joins; cap = cap, gravity_exponent = gravity_exponent, gravity_type = gravity_type)
 
     #error = (model .- mean_jcs) .^ 2 |> sum |> sqrt
     #error = abs.(1 .- model ./ mean_jcs) |> sum
@@ -110,20 +111,20 @@ results = @showprogress dt=1 desc="Computing..." @distributed (vcat) for r in ea
         n = nrow(Ddata[pair])
 
         # xval scheme
-        scheme = Kfold(n, 10)
+        scheme = Kfold(n, 20)
 
         # cross-validate
         if r.all_neighbours == "yes"
             scores = MLBase.cross_validate(
-                                           inds -> training(pair, deepcopy(Ddata[pair][inds, :]), Ddists[pair]; degree = r.degree, gravity_exponent = r.gravity_exponent, gravity_type = r.gravity_type),
-                                           (c, inds) -> evaluation(c, pair, deepcopy(Ddata[pair][inds, :]), Ddists[pair]; degree = r.degree, gravity_exponent = r.gravity_exponent, gravity_type = r.gravity_type),
+                                           inds -> training(pair, Ddata[pair][inds, :], Djoins[pair]; cap = r.cap, gravity_exponent = r.gravity_exponent, gravity_type = r.gravity_type),
+                                           (c, inds) -> evaluation(c, pair, Ddata[pair][inds, :], Djoins[pair]; cap = r.cap, gravity_exponent = r.gravity_exponent, gravity_type = r.gravity_type),
                                            n,           
                                            scheme
                                           )
         else
             scores = MLBase.cross_validate(
-                                           inds -> training(pair, deepcopy(Ddata[pair][inds, :]), subset(Ddists[pair], :neighbour_ID => (lid -> lid .∈ [Ddata[pair][inds, :].Language_ID])); degree = r.degree, gravity_exponent = r.gravity_exponent, gravity_type = r.gravity_type),
-                                           (c, inds) -> evaluation(c, pair, deepcopy(Ddata[pair][inds, :]), subset(Ddists[pair], :neighbour_ID => (lid -> lid .∈ [Ddata[pair][inds, :].Language_ID])); degree = r.degree, gravity_exponent = r.gravity_exponent, gravity_type = r.gravity_type),
+                                           inds -> training(pair, Ddata[pair][inds, :], subset(Djoins[pair], :neighbour_ID => (lid -> lid .∈ [Ddata[pair][inds, :].Language_ID])); cap = r.cap, gravity_exponent = r.gravity_exponent, gravity_type = r.gravity_type),
+                                           (c, inds) -> evaluation(c, pair, Ddata[pair][inds, :], subset(Djoins[pair], :neighbour_ID => (lid -> lid .∈ [Ddata[pair][inds, :].Language_ID])); cap = r.cap, gravity_exponent = r.gravity_exponent, gravity_type = r.gravity_type),
                                            n,           
                                            scheme
                                           )
@@ -132,7 +133,7 @@ results = @showprogress dt=1 desc="Computing..." @distributed (vcat) for r in ea
         push!(simils, mean(scores))
     end
 
-    DataFrame(gravity_exponent = r.gravity_exponent, gravity_type = r.gravity_type, degree = r.degree, all_neighbours = r.all_neighbours, accuracy = mean(simils))
+    DataFrame(gravity_exponent = r.gravity_exponent, gravity_type = r.gravity_type, cap = r.cap, all_neighbours = r.all_neighbours, accuracy = mean(simils))
 end
 
 

@@ -5,7 +5,9 @@
 
 
 using Pkg
-Pkg.activate("Sanguche")
+Pkg.activate("Sanguche"; io = devnull)
+
+println("Preparing dictionaries...")
 
 
 using CodecZlib
@@ -18,13 +20,16 @@ using Statistics
 using Serialization
 using StatsBase
 using Distributions
+using ProgressMeter
 
 
 dataset = ARGS[1]
-limtype = "rank"
 
 include("features_$dataset.jl")
 include("params.jl")
+
+
+NEIGHLIMIT = 500
 
 
 # alpha is defined in params.jl
@@ -116,7 +121,7 @@ results.dispref21_pval .= 1.0
 results.dispref22_pval .= 1.0
 
 
-for r in 1:nrow(results)
+@showprogress dt=1 desc="Processing types..." for r in 1:nrow(results)
   # contingency table for features on row 'r' of results table
   cont = freqtable(data[:, results[r, :f1]], data[:, results[r, :f2]], skipmissing=true)
 
@@ -191,6 +196,7 @@ results = grid
 
 
 if !isfile("$folder/dicts/dists.csv.gz")
+    println("Downloading distance files...")
   if dataset == "wals"
     download("https://raw.githubusercontent.com/hkauhanen/wals-distances/master/wals-distances.csv.gz", "$folder/dicts/dists.csv.gz")
   elseif dataset == "grambank"
@@ -205,7 +211,7 @@ dists = CSV.read("$folder/dicts/dists.csv.gz", DataFrame)
 Ddata = Dict()
 Ddists = Dict()
 
-for r in eachrow(results)
+@showprogress dt=1 desc="Preparing dictionaries..." for r in eachrow(results)
   local tmp = data[:, ["Language_ID", "Family", r.f1, r.f2]]
   dropmissing!(tmp)
   transform!(tmp, [r.f1, r.f2] => ((a,b) -> string.(a) .* string.(b)) => :type)
@@ -217,20 +223,14 @@ for r in eachrow(results)
 
   tmp2 = combine(groupby(tmp2, :language_ID), :neighbour_ID, :distance, eachindex)
   
-  if limtype == "rank"
-    tmp2 = subset(tmp2, :eachindex => i -> i .<= maximum(degrees))
-  elseif limtype == "km"
-    tmp2 = subset(tmp2, :distance => i -> i .<= maximum(degrees))
-  else
-    println("invalid limtype!")
-  end
+  subset!(tmp2, :eachindex => i -> i .<= NEIGHLIMIT)
 
   Ddata[r.pair] = tmp
   Ddists[r.pair] = tmp2
 end
 
 
-for pair in keys(Ddata)
+@showprogress dt=1 desc="Attestation and status..." for pair in keys(Ddata)
     gridhere = subset(results, :pair => (p -> p .== pair))
 
     val = Ddata[pair]
@@ -271,9 +271,14 @@ for pair in keys(Ddata)
 end
 
 
+println("Serializing...")
 
 serialize("$folder/dicts/grid.jls", results)
 serialize("$folder/dicts/Ddata.jls", Ddata)
 serialize("$folder/dicts/Ddists.jls", Ddists)
+
+
+println("Done! Output written to $folder/dicts.")
+
 
 
