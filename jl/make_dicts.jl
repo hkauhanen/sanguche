@@ -32,14 +32,23 @@ dispref_alpha = alpha
 pref_alpha = alpha
 
 
-if dataset == "wals"
-    cd("../tmp/wals")
-else
-    cd("../tmp/grambank")
+try
+    mkdir("../tmp")
+catch e
 end
 
+
 try
-    mkdir("./dicts/")
+    mkdir("../tmp/$dataset")
+catch e
+end
+
+
+folder = "../tmp/$dataset"
+
+
+try
+    mkdir("$folder/dicts")
 catch e
 end
 
@@ -59,7 +68,7 @@ results.class = ifelse.(f1s .+ f2s .> 0, "control", "target")
 
 
 
-data = CSV.read("./data.csv", DataFrame)
+data = CSV.read("$folder/data.csv", DataFrame)
 
 
 # function to calculate phi coefficient for a matrix/contingency table
@@ -159,17 +168,39 @@ for r in 1:nrow(results)
   end
 end
 
-if !isfile("./dicts/dists.csv.gz")
+
+jawa = CSV.read("../tmp/gbwals_all_pairs.csv", DataFrame)
+
+subset!(jawa, :dataset => (ds -> lowercase.(ds) .== dataset))
+
+transform!(jawa, [:feat1, :feat2] => ByRow(((a,b) -> "$a-$b")) => :fpair) 
+transform!(jawa, :fpair => (fp -> Set.(split.(fp, "-"))) => :pair_ID)
+
+transform!(results, :pair => (p -> Set.(split.(p, " & "))) => :pair_ID)
+
+LBFLEVEL = 4.0
+
+grid = outerjoin(results, jawa, on = :pair_ID)
+
+# assume control pairs are non-interacting by fiat
+grid.lbf = ifelse.(ismissing.(grid.lbf), -100.0, grid.lbf)
+
+grid.status = ifelse.(grid.lbf .>= LBFLEVEL, "interacting", "non-interacting")
+
+results = grid
+
+
+if !isfile("$folder/dicts/dists.csv.gz")
   if dataset == "wals"
-    download("https://raw.githubusercontent.com/hkauhanen/wals-distances/master/wals-distances.csv.gz", "./dicts/dists.csv.gz")
+    download("https://raw.githubusercontent.com/hkauhanen/wals-distances/master/wals-distances.csv.gz", "$folder/dicts/dists.csv.gz")
   elseif dataset == "grambank"
     #download("https://raw.githubusercontent.com/hkauhanen/grambank-distances/main/grambank-distances-under5000km.csv", "./dicts/dists.csv.gz")
     #cp("/home/hkauhanen/Work/grambank-distances-random/grambank-distances-under5000km.csv", "./dicts/dists.csv")
-    download("https://raw.githubusercontent.com/hkauhanen/grambank-distances/main/grambank-distances.csv.gz", "./dicts/dists.csv.gz")
+    download("https://raw.githubusercontent.com/hkauhanen/grambank-distances/main/grambank-distances.csv.gz", "$folder/dicts/dists.csv.gz")
   end
 end
 
-dists = CSV.read("./dicts/dists.csv.gz", DataFrame)
+dists = CSV.read("$folder/dicts/dists.csv.gz", DataFrame)
 
 Ddata = Dict()
 Ddists = Dict()
@@ -199,10 +230,50 @@ for r in eachrow(results)
 end
 
 
+for pair in keys(Ddata)
+    gridhere = subset(results, :pair => (p -> p .== pair))
 
-serialize("./dicts/grid.jls", results)
-serialize("./dicts/Ddata.jls", Ddata)
-serialize("./dicts/Ddists.jls", Ddists)
+    val = Ddata[pair]
 
+    val.frequency .= -1.0
+    val.class .= ""
+    val.attestation .= ""
+    val.status .= gridhere.status
+    val.pedigree .= ""
+
+    for r in eachrow(val)
+        focal = r.type
+
+        r.frequency = gridhere[!, "freq" * focal][1]
+        r.class = gridhere.class[1]
+
+
+        if gridhere[!, "pref" * focal][1] == 1
+            r.attestation = "overattested"
+        elseif gridhere[!, "dispref" * focal][1] == 1
+            r.attestation = "underattested"
+        else
+            r.attestation = "NA"
+        end
+
+        if r.status == "interacting" && r.attestation == "underattested"
+            r.pedigree = "dispreferred"
+        elseif r.class == "control" && r.attestation == "underattested"
+            r.pedigree = "control under"
+        elseif r.status == "interacting" && r.attestation == "overattested"
+            r.pedigree = "preferred"
+        elseif r.class == "control" && r.attestation == "overattested"
+            r.pedigree = "control over"
+        else
+            r.pedigree = "other"
+        end
+    end
+end
+
+
+
+serialize("$folder/dicts/grid.jls", results)
+serialize("$folder/dicts/Ddata.jls", Ddata)
+serialize("$folder/dicts/Ddists.jls", Ddists)
 
 
