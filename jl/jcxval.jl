@@ -46,10 +46,10 @@ end
 
 
 @everywhere resultgrid = allcombinations(#pair = unique(grid.pair),
-                                         cap = [500],#, 500],
-                                         all_neighbours = ["yes"],#, "no"],
-                                         gravity_exponent = 0.0:0.05:1.0,
-                                         gravity_type = ["km"],#, "rank"],
+                                         cap = [50, 500],
+                                         all_neighbours = ["yes", "no"],
+                                         gravity_exponent = 0.0:0.01:1.0,
+                                         gravity_type = ["km", "rank"],
                                          DataFrame)
 
 @everywhere function training(pair, df, joins; cap, gravity_exponent, gravity_type)
