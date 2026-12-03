@@ -42,8 +42,8 @@ end
 
 
 @everywhere resultgrid = allcombinations(pair = unique(grid.pair),
-                                         cap = [50, 500],
-                                         gravity_exponent = [0.0, 0.1, 0.25, 0.5, 1.0],
+                                         cap = [100],
+                                         gravity_exponent = [0.0, 0.36, 0.52, 0.9, 1.0, 1.18, 2.0],
                                          gravity_type = ["km", "rank"],
                                          DataFrame)
 

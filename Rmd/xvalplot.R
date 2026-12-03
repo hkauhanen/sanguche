@@ -2,17 +2,19 @@ require(ggplot2)
 require(ggsci)
 
 
-wals <- read.csv("../results/xval_wals.csv")
-wals$dataset <- "WALS"
+xvalplot <- function(data) {
+  data$metric <- data$gravity_type
 
-gram <- read.csv("../results/xval_grambank.csv")
-gram$dataset <- "Grambank"
+  g <- ggplot(data, aes(x=gravity_exponent, y=accuracy, color=metric, pch=metric)) 
+  g <- g + geom_point(alpha=0.5) 
+  g <- g + geom_smooth(se=FALSE, linewidth=0.5) 
+  g <- g + facet_wrap(.~dataset) 
+  g <- g + scale_color_npg() 
+  g <- g + ylim(0.60, 1.00) 
+  g <- g + xlab("gravity exponent") 
+  g <- g + ylab("out-of-sample prediction accuracy (max = 1)") 
+  g <- g + theme_bw()
 
-data <- rbind(wals, gram)
-data$metric <- data$gravity_type
+  g
+}
 
-g <- ggplot(subset(data, cap == 100), aes(x=gravity_exponent, y=accuracy, color=metric, pch=metric)) + geom_point(alpha=0.5) + geom_smooth(se=FALSE, linewidth=0.5) + facet_wrap(.~dataset) + scale_color_npg() + ylim(0.60, 1.00) + xlab("gravity exponent") + ylab("out-of-sample prediction accuracy (max = 1)") + theme_bw()
-
-pdf("../output/xval.pdf", height=6, width=7)
-print(g)
-dev.off()

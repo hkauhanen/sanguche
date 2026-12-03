@@ -20,13 +20,13 @@ joins:
   cd jl; julia +1.10.4 joiner.jl wals
   cd jl; julia +1.10.4 joiner.jl grambank
 
-joinscores:
-  cd jl; julia +1.10.4 -p 2 jclang.jl wals
-  cd jl; julia +1.10.4 -p 2 jclang.jl grambank
-
 xval:
   cd jl; julia +1.10.4 -p 8 jcxval_std.jl wals
   cd jl; julia +1.10.4 -p 8 jcxval_std.jl grambank
+
+joinscores:
+  cd jl; julia +1.10.4 -p 4 jclang.jl wals
+  cd jl; julia +1.10.4 -p 4 jclang.jl grambank
 
 report:
   cd Rmd; Rscript -e "library(rmarkdown); render('report.Rmd', 'pdf_document')"

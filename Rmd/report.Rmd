@@ -25,18 +25,7 @@ library(tidyverse)
 ```
 
 
-# Hyperparameters
-
-Set global values for these (used in everything that follows
-unless otherwise specified):
-
-```{r}
-GREX <- 0.5   # gravity exponent
-CAP <- 500     # include only the CAP nearest neighbours
-```
-
-
-# Join "counts" (better: 'join scores'?)
+# Join scores
 
 For a given type and a given language $L$, the join score with respect
 to neighbouring languages carrying a type of the OR kind (i.e.
@@ -67,6 +56,73 @@ recovers plain join counts. Setting $s=2$ would give us the inverse
 square law---something we no longer really believe to be sensible.
 
 
+# Hyperparameters
+
+To find optimal values for the gravity exponent, we use $k$-fold
+cross-validation (with $k = 10$). For each typology, for each type,
+we compute the standard deviation of the join score across the
+language sample, for both the training fold and the evaluation fold.
+We thus obtain two vectors consisting of four standard deviations 
+(one per type) for each typology, one for the training fold,
+one for the evaluation fold. We then compute the cosine similarity
+of these vectors as a measure of prediction accuracy, and average
+over typologies and over different partitions in the k-fold scheme.
+The theoretical maximum is 1.
+
+The following plot illustrates how prediction accuracy depends
+on gravity exponent, in both WALS and Grambank, using either the
+kilometre-based or the rank-based gravity model.
+
+```{r}
+source("xvalplot.R")
+
+xval_wals <- read.csv("../results/xval_wals.csv")
+xval_gb <- read.csv("../results/xval_grambank.csv")
+
+xval_wals$dataset <- "WALS"
+xval_gb$dataset <- "Grambank"
+
+xval <- rbind(xval_wals, xval_gb)
+xval <- xval[xval$cap == 100, ]
+
+p <- xvalplot(xval)
+print(p)
+```
+
+The optimal gravity exponent is the one that produces the globally
+maximum prediction accuracy. Because there is noise in the
+cross-validation results, we use the LOESS smooth instead to
+obtain the maximum:
+
+```{r}
+get_optimum <- function(data, ds, gt) {
+  data[data$dataset == ds & data$gravity_type == gt, ] %>%
+    loess(accuracy ~ gravity_exponent, .) -> elmo
+
+  elmo$x[which.max(elmo$fitted)]
+}
+
+grex_wals_km <- get_optimum(xval, "WALS", "km")
+grex_wals_rank <- get_optimum(xval, "WALS", "rank")
+grex_gb_km <- get_optimum(xval, "Grambank", "km")
+grex_gb_rank <- get_optimum(xval, "Grambank", "rank")
+```
+
+```{r}
+print(grex_wals_km)
+print(grex_wals_rank)
+print(grex_gb_km)
+print(grex_gb_rank)
+```
+
+We set cap globally at 100 (this turns out not to have much of an
+effect, according to cross-validation (results not shown)):
+
+```{r}
+CAP <- 100
+```
+
+
 # The data
 
 The join counts are calculated by a Julia script (`jclang.jl`).
@@ -80,7 +136,6 @@ gram <- read.csv("../longresults/newjoins_grambank.csv")
 gram$dataset <- "Grambank"
 
 data <- rbind(wals, gram)
-data$type <- factor(data$type)
 ```
 
 This is the structure of the dataframe.
@@ -110,25 +165,32 @@ Each row corresponds to a type in one language. The meanings of the columns:
 - joinscore: join count/score for the type and language
 - dataset: "WALS" or "Grambank"
 
-
-# First results: WALS
-
-First, we'll look at two subsets of this dataframe. One assumes kilometre
-neighbourhoods, the other, rank neighbourhoods.
+We'll prepare a few subsets for use in the regressions and visualizations:
 
 ```{r}
-data_km = subset(data, 
-                 cap == CAP & 
-                   gravity_exponent == GREX & 
-                   gravity_type == "km" & 
-                   pedigree %in% c("dispreferred", "control under"))
+data_wals_km = data[data$cap == CAP &
+                    data$dataset == "WALS" &
+                    data$gravity_exponent == grex_wals_km & 
+                    data$gravity_type == "km", ]
 
-data_rank = subset(data, 
-                   cap == CAP & 
-                     gravity_exponent == GREX & 
-                     gravity_type == "rank" & 
-                     pedigree %in% c("dispreferred", "control under"))
+data_wals_rank = data[data$cap == CAP &
+                    data$dataset == "WALS" &
+                    data$gravity_exponent == grex_wals_rank & 
+                    data$gravity_type == "rank", ]
+
+data_gb_km = data[data$cap == CAP &
+                    data$dataset == "Grambank" &
+                    data$gravity_exponent == grex_gb_km & 
+                    data$gravity_type == "km", ]
+
+data_gb_rank = data[data$cap == CAP &
+                    data$dataset == "Grambank" &
+                    data$gravity_exponent == grex_gb_rank & 
+                    data$gravity_type == "rank", ]
 ```
+
+
+# Dispreferred vs. control underattested types: WALS
 
 A basic regression will have `joinscore` as the dependent variable,
 `Language_ID`, `Family` and `ptype` as random effects,^[I haven't added Macroarea yet, as that information would have to be fetched from another file and merged, and I couldn't be bothered to do this yet. But we can add it later, if desired.] `frequency` as a main
@@ -136,14 +198,27 @@ effect, and possibly `pedigree` as a main effect (depending on whether
 we're looking at the null model---no pedigree---or the alternative
 model---pedigree included).
 
-First, km-based neighbourhoods in WALS:
+```{r}
+PEDIGREES = c("dispreferred", "control under")
+```
+
+
+## km-based
+
+Data:
+
+```{r}
+df = data_wals_km[data_wals_km$pedigree %in% PEDIGREES, ]
+```
+
+Model:
 
 ```{r}
 mod <- lmer(joinscore ~ (1 | Language_ID) + 
             (1 | Family) + 
             (1 | ptype) + 
             frequency + 
-            pedigree, subset(data_km, dataset == "WALS"))
+            pedigree, df)
 
 summary(mod)
 ```
@@ -154,7 +229,7 @@ Null model:
 mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
                  (1 | Family) + 
                  (1 | ptype) + 
-                 frequency, subset(data_km, dataset == "WALS"))
+                 frequency, df)
 
 summary(mod_null)
 ```
@@ -176,14 +251,23 @@ types have higher join counts than control underattested types
 (even when controlled for frequency, language, family and type).
 Nice!
 
-With rank-based neighbourhoods:
+
+## rank-based
+
+Data:
+
+```{r}
+df = data_wals_rank[data_wals_rank$pedigree %in% PEDIGREES, ]
+```
+
+Model:
 
 ```{r}
 mod <- lmer(joinscore ~ (1 | Language_ID) + 
             (1 | Family) + 
             (1 | ptype) + 
             frequency + 
-            pedigree, subset(data_rank, dataset == "WALS"))
+            pedigree, df)
 
 summary(mod)
 ```
@@ -194,7 +278,7 @@ Null model:
 mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
                  (1 | Family) + 
                  (1 | ptype) + 
-                 frequency, subset(data_rank, dataset == "WALS"))
+                 frequency, df)
 
 summary(mod_null)
 ```
@@ -212,22 +296,30 @@ AIC(mod_null)
 Same thing.
 
 
-# First results: Grambank
+# Dispreferred vs. control underattested types: Grambank
 
 In Grambank, there is a slight complication: there are languages
 with neighbours at a zero kilometres distance. This crashes the
 km-based gravity model as it invites division by zero. To avoid
-the problem, I've replaced all zero distances with 10 km for now.
+the problem, I've replaced all zero distances with 1 km for now.
+
 
 ## km-based
 
+Data:
+
 ```{r}
-mod <- lmer(joinscore ~ 
-            (1 | ptype) +
-            (1 | Language_ID) + 
+df = data_gb_km[data_gb_km$pedigree %in% PEDIGREES, ]
+```
+
+Model:
+
+```{r}
+mod <- lmer(joinscore ~ (1 | Language_ID) + 
             (1 | Family) + 
+            (1 | ptype) + 
             frequency + 
-            pedigree, subset(data_km, dataset == "Grambank"))
+            pedigree, df)
 
 summary(mod)
 ```
@@ -235,11 +327,10 @@ summary(mod)
 Null model:
 
 ```{r}
-mod_null <- lmer(joinscore ~ 
-                 (1 | ptype) +
-                 (1 | Language_ID) + 
+mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
                  (1 | Family) + 
-                 frequency, subset(data_km, dataset == "Grambank"))
+                 (1 | ptype) + 
+                 frequency, df)
 
 summary(mod_null)
 ```
@@ -256,13 +347,20 @@ AIC(mod_null)
 
 ## rank-based
 
+Data:
+
 ```{r}
-mod <- lmer(joinscore ~ 
-            (1 | ptype) +
-            (1 | Language_ID) + 
+df = data_gb_rank[data_gb_rank$pedigree %in% PEDIGREES, ]
+```
+
+Model:
+
+```{r}
+mod <- lmer(joinscore ~ (1 | Language_ID) + 
             (1 | Family) + 
+            (1 | ptype) + 
             frequency + 
-            pedigree, subset(data_rank, dataset == "Grambank"))
+            pedigree, df)
 
 summary(mod)
 ```
@@ -270,11 +368,10 @@ summary(mod)
 Null model:
 
 ```{r}
-mod_null <- lmer(joinscore ~ 
-                 (1 | ptype) +
-                 (1 | Language_ID) + 
+mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
                  (1 | Family) + 
-                 frequency, subset(data_rank, dataset == "Grambank"))
+                 (1 | ptype) + 
+                 frequency, df)
 
 summary(mod_null)
 ```
@@ -290,9 +387,7 @@ AIC(mod_null)
 ```
 
 
-
-
-# Visualization: WALS
+# Visualizations: dispreferred vs. control underattested
 
 The plot Ricardo wanted to see:
 
@@ -300,10 +395,15 @@ The plot Ricardo wanted to see:
 source("dumbbell.R")
 ```
 
+
+## WALS
+
 Using km-based neighbourhoods:
 
 ```{r}
-p <- dumbbell_plot(subset(data_km, dataset == "WALS"))
+df = data_wals_km[data_wals_km$pedigree %in% PEDIGREES, ]
+
+p <- dumbbell_plot(df)
 p <- p + ggtitle("WALS, km-based")
 print(p)
 ```
@@ -311,94 +411,189 @@ print(p)
 Using rank-based neighbourhoods:
 
 ```{r}
-p <- dumbbell_plot(subset(data_rank, dataset == "WALS"))
+df = data_wals_rank[data_wals_rank$pedigree %in% PEDIGREES, ]
+
+p <- dumbbell_plot(df)
 p <- p + ggtitle("WALS, rank-based")
 print(p)
 ```
 
-This looks very nice---whenever both pedigrees are present in a frequency
-bin, the dispreferred dot is higher.
+
+## Grambank
+
+Using km-based neighbourhoods:
+
+```{r}
+df = data_gb_km[data_gb_km$pedigree %in% PEDIGREES, ]
+
+p <- dumbbell_plot(df)
+p <- p + ggtitle("Grambank, km-based")
+print(p)
+```
+
+Using rank-based neighbourhoods:
+
+```{r}
+df = data_gb_rank[data_gb_rank$pedigree %in% PEDIGREES, ]
+
+p <- dumbbell_plot(df)
+p <- p + ggtitle("Grambank, rank-based")
+print(p)
+```
 
 
-# Visualization: Grambank
+# Preferred vs. control overattested types: WALS
+
+```{r}
+PEDIGREES = c("preferred", "control over")
+```
+
 
 ## km-based
 
+Data:
+
 ```{r}
-p <- dumbbell_plot(subset(data_km, dataset == "Grambank"))
-p <- p + ggtitle("Grambank, km-based")
-print(p)
+df = data_wals_km[data_wals_km$pedigree %in% PEDIGREES, ]
+```
+
+Model:
+
+```{r}
+mod <- lmer(joinscore ~ (1 | Language_ID) + 
+            (1 | Family) + 
+            (1 | ptype) + 
+            frequency + 
+            pedigree, df)
+
+summary(mod)
+```
+
+Null model:
+
+```{r}
+mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
+                 (1 | Family) + 
+                 (1 | ptype) + 
+                 frequency, df)
+
+summary(mod_null)
+```
+
+Comparison of AIC:
+
+```{r}
+AIC(mod)
+```
+
+```{r}
+AIC(mod_null)
+```
+
+**No support for pedigree model in this case!!!**
+
+
+## rank-based
+
+Data:
+
+```{r}
+df = data_wals_rank[data_wals_rank$pedigree %in% PEDIGREES, ]
+```
+
+Model:
+
+```{r}
+mod <- lmer(joinscore ~ (1 | Language_ID) + 
+            (1 | Family) + 
+            (1 | ptype) + 
+            frequency + 
+            pedigree, df)
+
+summary(mod)
+```
+
+Null model:
+
+```{r}
+mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
+                 (1 | Family) + 
+                 (1 | ptype) + 
+                 frequency, df)
+
+summary(mod_null)
+```
+
+Comparison of AIC:
+
+```{r}
+AIC(mod)
+```
+
+```{r}
+AIC(mod_null)
+```
+
+
+# Preferred vs. control overattested types: Grambank
+
+## km-based
+
+Data:
+
+```{r}
+df = data_gb_km[data_gb_km$pedigree %in% PEDIGREES, ]
+```
+
+Model:
+
+```{r}
+mod <- lmer(joinscore ~ (1 | Language_ID) + 
+            (1 | Family) + 
+            (1 | ptype) + 
+            frequency + 
+            pedigree, df)
+
+summary(mod)
+```
+
+Null model:
+
+```{r}
+mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
+                 (1 | Family) + 
+                 (1 | ptype) + 
+                 frequency, df)
+
+summary(mod_null)
+```
+
+Comparison of AIC:
+
+```{r}
+AIC(mod)
+```
+
+```{r}
+AIC(mod_null)
 ```
 
 ## rank-based
 
-```{r}
-p <- dumbbell_plot(subset(data_rank, dataset == "Grambank"))
-p <- p + ggtitle("Grambank, rank-based")
-print(p)
-```
-
-Again, very nice.
-
-
-# Lower gravity exponent for km-based model
-
-Try a value of $0.1$ for the gravity exponent:
+Data:
 
 ```{r}
-data_km_low = subset(data, 
-                     cap == CAP & 
-                       gravity_exponent == 0.1 & 
-                       gravity_type == "km" & 
-                       pedigree %in% c("dispreferred", "control under"))
+df = data_gb_rank[data_gb_rank$pedigree %in% PEDIGREES, ]
 ```
 
-## WALS
-
-```{r}
-p <- dumbbell_plot(subset(data_km_low, dataset == "WALS"))
-p <- p + ggtitle("WALS, km-based, low exponent")
-print(p)
-```
-
-## Grambank
-
-```{r}
-p <- dumbbell_plot(subset(data_km_low, dataset == "Grambank"))
-p <- p + ggtitle("Grambank, km-based, low exponent")
-print(p)
-```
-
-
-# Preferred versus control overattested types: rank-based
-
-This began as a sanity check---we expected not to see an effect
-between preferred and contol overattested types. But in fact we do:
-
-```{r}
-data_sanity_rank = subset(data, 
-                          cap == CAP & 
-                            gravity_exponent == GREX & 
-                            gravity_type == "rank" & 
-                            pedigree %in% c("preferred", "control over"))
-```
-
-## WALS
-
-```{r}
-p <- dumbbell_plot(subset(data_sanity_rank, dataset == "WALS"))
-p <- p + ggtitle("WALS, rank-based")
-print(p)
-```
-
-Regression:
+Model:
 
 ```{r}
 mod <- lmer(joinscore ~ (1 | Language_ID) + 
             (1 | Family) + 
             (1 | ptype) + 
             frequency + 
-            pedigree, subset(data_sanity_rank, dataset == "WALS"))
+            pedigree, df)
 
 summary(mod)
 ```
@@ -409,7 +604,7 @@ Null model:
 mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
                  (1 | Family) + 
                  (1 | ptype) + 
-                 frequency, subset(data_sanity_rank, dataset == "WALS"))
+                 frequency, df)
 
 summary(mod_null)
 ```
@@ -424,142 +619,54 @@ AIC(mod)
 AIC(mod_null)
 ```
 
-
-## Grambank
-
-```{r}
-p <- dumbbell_plot(subset(data_sanity_rank, dataset == "Grambank"))
-p <- p + ggtitle("Grambank, rank-based")
-print(p)
-```
-
-Regression:
-
-```{r}
-mod <- lmer(joinscore ~ (1 | Language_ID) + 
-            (1 | Family) + 
-            (1 | ptype) + 
-            frequency + 
-            pedigree, subset(data_sanity_rank, dataset == "Grambank"))
-
-summary(mod)
-```
-
-Null model:
-
-```{r}
-mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
-                 (1 | Family) + 
-                 (1 | ptype) + 
-                 frequency, subset(data_sanity_rank, dataset == "Grambank"))
-
-summary(mod_null)
-```
-
-Comparison of AIC:
-
-```{r}
-AIC(mod)
-```
-
-```{r}
-AIC(mod_null)
-```
+**No support for pedigree model in this case!!!**
 
 
-# Preferred versus control overattested types: km-based
-
-As above, but km-based and with gravity exponent set to $0.1$:
-
-```{r}
-data_sanity_km = subset(data, 
-                        cap == CAP & 
-                          gravity_exponent == GREX & 
-                          gravity_type == "km" & 
-                          pedigree %in% c("preferred", "control over"))
-```
+# Visualizations: preferred vs. control overattested
 
 ## WALS
 
+Using km-based neighbourhoods:
+
 ```{r}
-p <- dumbbell_plot(subset(data_sanity_km, dataset == "WALS"))
+df = data_wals_km[data_wals_km$pedigree %in% PEDIGREES, ]
+
+p <- dumbbell_plot(df)
 p <- p + ggtitle("WALS, km-based")
 print(p)
 ```
 
-Regression:
+Using rank-based neighbourhoods:
 
 ```{r}
-mod <- lmer(joinscore ~ (1 | Language_ID) + 
-            (1 | Family) + 
-            (1 | ptype) + 
-            frequency + 
-            pedigree, subset(data_sanity_km, dataset == "WALS"))
+df = data_wals_rank[data_wals_rank$pedigree %in% PEDIGREES, ]
 
-summary(mod)
-```
-
-Null model:
-
-```{r}
-mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
-                 (1 | Family) + 
-                 (1 | ptype) + 
-                 frequency, subset(data_sanity_km, dataset == "WALS"))
-
-summary(mod_null)
-```
-
-Comparison of AIC:
-
-```{r}
-AIC(mod)
-```
-
-```{r}
-AIC(mod_null)
+p <- dumbbell_plot(df)
+p <- p + ggtitle("WALS, rank-based")
+print(p)
 ```
 
 
 ## Grambank
 
+Using km-based neighbourhoods:
+
 ```{r}
-p <- dumbbell_plot(subset(data_sanity_km, dataset == "Grambank"))
+df = data_gb_km[data_gb_km$pedigree %in% PEDIGREES, ]
+
+p <- dumbbell_plot(df)
 p <- p + ggtitle("Grambank, km-based")
 print(p)
 ```
 
-Regression:
+Using rank-based neighbourhoods:
 
 ```{r}
-mod <- lmer(joinscore ~ (1 | Language_ID) + 
-            (1 | Family) + 
-            (1 | ptype) + 
-            frequency + 
-            pedigree, subset(data_sanity_km, dataset == "Grambank"))
+df = data_gb_rank[data_gb_rank$pedigree %in% PEDIGREES, ]
 
-summary(mod)
-```
-
-Null model:
-
-```{r}
-mod_null <- lmer(joinscore ~ (1 | Language_ID) + 
-                 (1 | Family) + 
-                 (1 | ptype) + 
-                 frequency, subset(data_sanity_km, dataset == "Grambank"))
-
-summary(mod_null)
-```
-
-Comparison of AIC:
-
-```{r}
-AIC(mod)
-```
-
-```{r}
-AIC(mod_null)
+p <- dumbbell_plot(df)
+p <- p + ggtitle("Grambank, rank-based")
+print(p)
 ```
 
 
