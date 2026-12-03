@@ -29,7 +29,7 @@ include("features_$dataset.jl")
 include("params.jl")
 
 
-NEIGHLIMIT = 500
+NEIGHLIMIT = 100
 
 
 # alpha is defined in params.jl

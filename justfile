@@ -24,9 +24,9 @@ joinscores:
   cd jl; julia +1.10.4 -p 2 jclang.jl wals
   cd jl; julia +1.10.4 -p 2 jclang.jl grambank
 
-joincounts:
-  cd jl; julia +1.10.4 -p 10 jclang.jl wals
-  cd jl; julia +1.10.4 -p 10 jclang.jl grambank
+xval:
+  cd jl; julia +1.10.4 -p 8 jcxval_std.jl wals
+  cd jl; julia +1.10.4 -p 8 jcxval_std.jl grambank
 
 report:
   cd Rmd; Rscript -e "library(rmarkdown); render('report.Rmd', 'pdf_document')"

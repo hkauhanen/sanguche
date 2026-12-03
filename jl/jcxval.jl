@@ -31,8 +31,7 @@ end
 # command-line argument to all worker processes; cf.
 # https://discourse.julialang.org/t/how-to-pass-args-to-multiple-processes/80075/3
 @everywhere myargfunc(x) = x
-@everywhere dataset = "wals"#myargfunc($ARGS)[1]
-#@everywhere limtype = myargfunc($ARGS)[2]
+@everywhere dataset = myargfunc($ARGS)[1]
 
 
 @everywhere grid = deserialize("../tmp/$dataset/dicts/grid.jls")
@@ -45,12 +44,13 @@ end
 @everywhere include("joinscores.jl")
 
 
-@everywhere resultgrid = allcombinations(#pair = unique(grid.pair),
-                                         cap = [50, 500],
-                                         all_neighbours = ["yes", "no"],
-                                         gravity_exponent = 0.0:0.01:1.0,
+@everywhere resultgrid = allcombinations(
+                                         cap = [50, 100],
+                                         all_neighbours = ["no"],
+                                         gravity_exponent = 0.0:0.05:1.0,
                                          gravity_type = ["km", "rank"],
-                                         DataFrame)
+                                         DataFrame
+)
 
 @everywhere function training(pair, df, joins; cap, gravity_exponent, gravity_type)
     jcounts = joinscores(pair, df, joins; cap = cap, gravity_exponent = gravity_exponent, gravity_type = gravity_type)
@@ -62,20 +62,22 @@ end
     jc21 = subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "21")).joinscore |> skipnan |> Statistics.mean
     jc22 = subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "22")).joinscore |> skipnan |> Statistics.mean
 
+    overall_mean = Statistics.mean(skipnan([jc11, jc12, jc21, jc22]))
+
     if subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "11")).joinscore |> skipnan |> collect |> length == 0
-        jc11 = 0.0
+        jc11 = overall_mean
     end
 
     if subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "12")).joinscore |> skipnan |> collect |> length == 0
-        jc12 = 0.0
+        jc12 = overall_mean
     end
 
     if subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "21")).joinscore |> skipnan |> collect |> length == 0
-        jc21 = 0.0
+        jc21 = overall_mean
     end
 
     if subset(jcounts, :ptype => (pt -> pt .== pair_condensed * "22")).joinscore |> skipnan |> collect |> length == 0
-        jc22 = 0.0
+        jc22 = overall_mean
     end
 
     if isnan(jc11) && isnan(jc12) && isnan(jc21) && isnan(jc22)
@@ -88,7 +90,7 @@ end
 end
 
 
-@everywhere cosine_similarity(x, y) = LinearAlgebra.dot(x, y) / (LinearAlgebra.norm(x) * LinearAlgebra.norm(y))
+@everywhere cosine_similarity(x::Vector{Float64}, y::Vector{Float64}) = LinearAlgebra.dot(x, y) / (LinearAlgebra.norm(x) * LinearAlgebra.norm(y))
 
 
 @everywhere function evaluation(model, pair, df, joins; cap, gravity_exponent, gravity_type)
@@ -111,7 +113,7 @@ results = @showprogress dt=1 desc="Computing..." @distributed (vcat) for r in ea
         n = nrow(Ddata[pair])
 
         # xval scheme
-        scheme = Kfold(n, 20)
+        scheme = Kfold(n, 10)
 
         # cross-validate
         if r.all_neighbours == "yes"
@@ -137,4 +139,4 @@ results = @showprogress dt=1 desc="Computing..." @distributed (vcat) for r in ea
 end
 
 
-#CSV.write("../longresults/newjoins_$dataset.csv", results)
+CSV.write("../longresults/xval_$dataset.csv", results)
