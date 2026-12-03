@@ -8,7 +8,7 @@ using Distributed
 
 
 try
-    mkdir("../longresults")
+    mkdir("../results")
 catch e
 end
 
@@ -125,4 +125,4 @@ results = @showprogress dt=1 desc="Computing..." @distributed (vcat) for r in ea
 end
 
 
-CSV.write("../longresults/xval_$dataset.csv", results)
+CSV.write("../results/xval_$dataset.csv", results)
