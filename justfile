@@ -7,6 +7,7 @@ preprocess:
   cd jl; julia +1.5.3 preprocess_wals.jl
   cd jl; julia +1.5.3 preprocess_grambank.jl
   cd jl; julia +1.5.3 preprocess_Jaeger.jl
+  cd jl; Rscript significant_Jaeger.R
 
 data:
   cd jl; julia +1.5.3 createData.jl wals

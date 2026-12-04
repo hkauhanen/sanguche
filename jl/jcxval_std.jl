@@ -43,9 +43,9 @@ end
 
 
 @everywhere resultgrid = allcombinations(
-                                         cap = [50, 100],
+                                         cap = [50, 100, 500],
                                          all_neighbours = ["no"],
-                                         gravity_exponent = 0.0:0.02:2.0,
+                                         gravity_exponent = 0.0:0.05:2.0,
                                          gravity_type = ["km", "rank"],
                                          DataFrame
 )

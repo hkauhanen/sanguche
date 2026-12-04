@@ -119,7 +119,7 @@ We set cap globally at 100 (this turns out not to have much of an
 effect, according to cross-validation (results not shown)):
 
 ```{r}
-CAP <- 50
+CAP <- 500
 ```
 
 

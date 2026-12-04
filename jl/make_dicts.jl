@@ -29,7 +29,7 @@ include("features_$dataset.jl")
 include("params.jl")
 
 
-NEIGHLIMIT = 100
+NEIGHLIMIT = 500
 
 
 # alpha is defined in params.jl
@@ -174,7 +174,7 @@ results.dispref22_pval .= 1.0
 end
 
 
-jawa = CSV.read("../tmp/gbwals_all_pairs.csv", DataFrame)
+jawa = CSV.read("../tmp/interacting.csv", DataFrame)
 
 subset!(jawa, :dataset => (ds -> lowercase.(ds) .== dataset))
 
@@ -183,14 +183,10 @@ transform!(jawa, :fpair => (fp -> Set.(split.(fp, "-"))) => :pair_ID)
 
 transform!(results, :pair => (p -> Set.(split.(p, " & "))) => :pair_ID)
 
-LBFLEVEL = 4.0
-
 grid = outerjoin(results, jawa, on = :pair_ID)
 
 # assume control pairs are non-interacting by fiat
-grid.lbf = ifelse.(ismissing.(grid.lbf), -100.0, grid.lbf)
-
-grid.status = ifelse.(grid.lbf .>= LBFLEVEL, "interacting", "non-interacting")
+grid.status = ifelse.(ismissing.(grid.status), "non-interacting", grid.status)
 
 results = grid
 

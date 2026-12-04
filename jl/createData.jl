@@ -95,7 +95,9 @@ data = innerjoin(
 
 unique!(data, :Glottocode)
 
-filter!(x -> x.nValues >= 6, data)
+
+# THIS FILTER NO LONGER NEEDED, HENCE COMMENTED OUT
+#filter!(x -> x.nValues >= 6, data)
 
 
 if dataset == "wals"
