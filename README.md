@@ -22,16 +22,20 @@ juliaup before proceeding!
 just deps         # installs Julia dependencies
 just preprocess   # downloads and preps data
 just data         # preps data more
-just joincounts   # computes join counts
+just dicts	  # even more
+just joins	  # computes join counts
+just xval	  # cross-validation (NB: Takes a LONG time!)
+just joinscores   # computes join scores
 just report       # typesets reports (R + some packages required)
 ```
 
-The recipe `joincounts` assumes that the computer has 10 available
-(physical) processor cores for parallel processing. If this is not
-the case, adjust the relevant part in the `justfile`.
+The recipes `xval` and `joinscores` assume that the computer has 4 available
+(physical) processor cores for parallel processing, along with sufficient
+RAM. If this is not the case, adjust the relevant part in the `justfile`.
 
-The data and results will appear in directories `tmp/` and `longresults/`.
-(These are gitignored as some of the resulting files are very large.)
+The data and results will appear in directories `results/`, `tmp/` and
+`longresults/`. The latter two are .gitignored as some of the resulting 
+files are very large.
 
 The report appears as `Rmd/report.pdf`.
 
